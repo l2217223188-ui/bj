@@ -776,6 +776,14 @@ function ctxOf(db, user, actId) {
 /* 能不能定价 / 看全部单 */
 function canPrice(ctx) { return ctx.role !== 'designer'; }
 
+/* 门店是否允许设计师看到价格（默认允许） */
+function showPriceToDesigner(db, user) {
+  if (!user) return false;
+  const d = db.data && db.data[user.tenantId];
+  if (!d || !d.config) return true;
+  return d.config.showPriceToDesigner !== false;
+}
+
 /* 门店是否开启「设计师可直接出价」 */
 function designerAuto(db, user) {
   if (!user || (user.role || '') !== 'designer') return false;
@@ -923,7 +931,7 @@ export default async function handler(req) {
       return json({
         ok: true, loggedIn: true,
         user: publicUser(user, db),
-        ctx: { role: ctx.role, tenantId: ctx.tenantId, tenantName: ctx.tenantName || '', acting: !!ctx.acting, canPrice: ctx.role === 'designer' ? designerAuto(db, user) : canPrice(ctx) },
+        ctx: { role: ctx.role, tenantId: ctx.tenantId, tenantName: ctx.tenantName || '', acting: !!ctx.acting, canPrice: ctx.role === 'designer' ? designerAuto(db, user) : canPrice(ctx), showPrice: ctx.role === 'designer' ? showPriceToDesigner(db, user) : true },
         tenants
       });
     }
@@ -1139,9 +1147,24 @@ export default async function handler(req) {
         const out = JSON.parse(JSON.stringify(src));
         out.tenant = { id: tenant.id, name: tenant.name };
         const autoP = isDesigner && designerAuto(db, me);
+        const seePrice = !isDesigner || showPriceToDesigner(db, me);
         if (isDesigner) {
           out.quotations = (out.quotations || []).filter(q => canTouchQuote(q, me.username));
-          if (!autoP) stripPrices(out);
+          /* 设计师永远拿不到：成本价、板材价格表（价格只在单据里体现） */
+          stripCost(out);
+          (out.priceRules || []).forEach(r => { r.priceSqm = null; r.priceM = null; });
+          if (!seePrice) {
+            /* 不给看价格：单据里的单价、增项价、五金价、规则价全部清零 */
+            stripPrices(out);
+            (out.addons || []).forEach(a => { a.price = 0; });
+            if (out.config && Array.isArray(out.config.hardwareUpgrades)) out.config.hardwareUpgrades.forEach(u => { u.price = 0; });
+            (out.quotations || []).forEach(q => {
+              (q.cabinets || []).forEach(c => {
+                c.priceInput = ''; c.hardwarePrice = ''; c.priceManual = false;
+                if (c.addonPrices) c.addonPrices = {};
+              });
+            });
+          }
         } else {
           stripCost(out);
           if (!isSuper) delete out.config.deletePassword;
