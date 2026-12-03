@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -1120,6 +1120,30 @@ body.is-designer .summary-card h2 { font-size: 13px; }
   margin-top: 16px; padding-top: 14px; border-top: 1px dashed #e6edf5;
 }
 .preset-foot .grow { flex: 1; }
+
+/* ============ 同空间气泡 ============ */
+.space-list { display: flex; flex-direction: column; gap: 14px; }
+.space-card {
+  border: 1px solid #dbe6f1; border-radius: 12px; background: #f6f9fd;
+  padding: 10px 12px 12px;
+}
+.space-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 2px 2px 8px; border-bottom: 1px dashed #dbe6f1; margin-bottom: 10px;
+}
+.space-name { font-size: 13.5px; font-weight: 700; color: #1f4e79; }
+.space-count { font-size: 11.5px; color: #94a3b8; }
+.space-card .cab-block { background: #fff; }
+
+/* ============ 报价单字号 ============ */
+.sheet.fs-s { zoom: .88; }
+.sheet.fs-m { zoom: 1; }
+.sheet.fs-l { zoom: 1.12; }
+@media print {
+  .sheet.fs-s { zoom: .88; }
+  .sheet.fs-m { zoom: 1; }
+  .sheet.fs-l { zoom: 1.12; }
+}
 </style>
 </head>
 <body>
@@ -1181,6 +1205,12 @@ body.is-designer .summary-card h2 { font-size: 13px; }
     <div class="modal-actions">
       <span id="modalTitle" class="modal-title"></span>
       <div class="spacer"></div>
+      <span class="seg-label">字号</span>
+      <div class="seg" id="fontSeg">
+        <button type="button" data-act="setFont" data-fs="s">小</button>
+        <button type="button" data-act="setFont" data-fs="m">中</button>
+        <button type="button" data-act="setFont" data-fs="l">大</button>
+      </div>
       <div class="seg" id="layoutSeg">
         <button type="button" data-act="setLayout" data-layout="split">分开表</button>
         <button type="button" data-act="setLayout" data-layout="merged">合并表</button>
@@ -2410,7 +2440,24 @@ body.is-designer .summary-card h2 { font-size: 13px; }
   function renderBooking() {
     const d = draft;
     const c = calc(d);
-    const rowsHtml = d.cabinets.map((cab, i) => renderCabRow(cab, i, c.cabinets[i])).join('');
+    /* 同一个空间的柜体放在同一个气泡里 */
+    const spaceGroups = [];
+    const spaceMap = {};
+    d.cabinets.forEach((cab, i) => {
+      const sp = String(cab.space || '').trim() || '未命名空间';
+      if (!spaceMap[sp]) { spaceMap[sp] = { space: sp, items: [] }; spaceGroups.push(spaceMap[sp]); }
+      spaceMap[sp].items.push({ cab: cab, i: i });
+    });
+    const rowsHtml = spaceGroups.map(g =>
+      '<div class="space-card" data-space="' + esc(g.space) + '">' +
+        '<div class="space-head">' +
+          '<span class="space-name">' + esc(g.space) + '</span>' +
+          '<span class="space-count">' + g.items.length + ' 个柜体</span>' +
+        '</div>' +
+        '<div class="cab-blocks">' +
+          g.items.map(x => renderCabRow(x.cab, x.i, c.cabinets[x.i])).join('') +
+        '</div>' +
+      '</div>').join('');
     const globalHtml = buildGlobalBar(d);
 
     /* 增项面板单独放在表格下方，避免把表格撑宽 */
@@ -2449,8 +2496,7 @@ body.is-designer .summary-card h2 { font-size: 13px; }
           '<button type="button" class="btn primary small" data-act="addCab">＋ 添加柜体</button>' +
         '</h2>' +
         globalHtml +
-        '<div class="cab-blocks">' + rowsHtml + '</div>' +
-        openHtml +
+        '<div class="space-list">' + rowsHtml + '</div>' +
         '<div style="text-align:center;margin-top:12px">' +
           '<button type="button" class="btn" data-act="addCab">＋ 继续添加柜体</button>' +
         '</div>' +
@@ -2624,6 +2670,16 @@ body.is-designer .summary-card h2 { font-size: 13px; }
           '<button type="button" class="btn small danger" data-act="delCab" data-id="' + esc(cab.id) + '">删</button>' +
         '</span>' +
       '</div>' +
+      /* 增项面板：直接在按钮下面展开 */
+      (isOpen
+        ? '<div class="cab-panel-wrap" data-cab="' + esc(cab.id) + '">' +
+            '<div class="cab-panel-title">' +
+              '<span>本柜增项</span>' +
+              '<button type="button" class="btn small ghost" data-act="toggleAddons" data-id="' + esc(cab.id) + '">收起</button>' +
+            '</div>' +
+            cabAddonPanel(cab, cr) +
+          '</div>'
+        : '') +
       /* ---------- 已选增项：直接列出来，方便复查 ---------- */
       (addonCount
         ? '<div class="cb-addons" data-act="toggleAddons" data-id="' + esc(cab.id) + '" title="点这里展开/收起增项明细">' +
@@ -3681,7 +3737,8 @@ body.is-designer .summary-card h2 { font-size: 13px; }
 
     const termsHtml = (cfg.terms || []).map(t => '<li>' + esc(t) + '</li>').join('');
 
-    return '<div class="sheet">' +
+    const sheetFs = cfg.sheetFontSize === 's' ? 'fs-s' : (cfg.sheetFontSize === 'l' ? 'fs-l' : 'fs-m');
+    return '<div class="sheet ' + sheetFs + '">' +
       '<div class="sheet-head">' +
         '<div>' +
         (cfg.logo ? '<img class="sheet-logo" src="' + esc(cfg.logo) + '" alt="">' : '') +
@@ -3753,6 +3810,11 @@ body.is-designer .summary-card h2 { font-size: 13px; }
   /* ================= 弹窗 ================= */
   let previewQ = null;
 
+  function syncFontSeg() {
+    const fs = (DB.config && DB.config.sheetFontSize) || 'm';
+    $$('#fontSeg button').forEach(b => b.classList.toggle('active', b.dataset.fs === fs));
+  }
+
   function syncLayoutSeg() {
     const merged = DB && DB.config && DB.config.sheetLayout === 'merged';
     $$('#layoutSeg button').forEach(b => {
@@ -3767,6 +3829,7 @@ body.is-designer .summary-card h2 { font-size: 13px; }
     $('#modal').classList.remove('hidden');
     $('#modal').classList.toggle('plain', !!plain);
     syncLayoutSeg();
+    syncFontSeg();
   }
   function closeModal() {
     $('#modal').classList.add('hidden');
@@ -4184,7 +4247,7 @@ body.is-designer .summary-card h2 { font-size: 13px; }
     }
 
     const affectsPrice = ['brand', 'cabinetMaterial', 'doorMaterial', 'brandCustom', 'cabinetMaterialCustom', 'doorMaterialCustom', 'calcMode'].indexOf(f) >= 0;
-    const affectsLayout = (f === 'calcMode');
+    const affectsLayout = (f === 'calcMode' || f === 'space');
 
     if (affectsPrice) {
       const matched = applyAutoPrice(cab);
@@ -4937,11 +5000,19 @@ body.is-designer .summary-card h2 { font-size: 13px; }
       }
       case 'exportBackup': exportBackup(); break;
       case 'importBackup': $('#importFile').click(); break;
+      case 'setFont': {
+        DB.config.sheetFontSize = t.dataset.fs || 'm';
+        queueDbSave();
+        syncFontSeg();
+        if (previewQ) openModal($('#modalTitle').textContent, buildSheet(previewQ, calc(previewQ)));
+        break;
+      }
       case 'setLayout': {
         const layout = t.dataset.layout === 'merged' ? 'merged' : 'split';
         DB.config.sheetLayout = layout;
         queueDbSave();
         syncLayoutSeg();
+    syncFontSeg();
         if (previewQ) openModal($('#modalTitle').textContent, buildSheet(previewQ, calc(previewQ)));
         break;
       }
