@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -2674,7 +2674,7 @@ body.is-designer .summary-card h2 { font-size: 13px; }
       (isOpen
         ? '<div class="cab-panel-wrap" data-cab="' + esc(cab.id) + '">' +
             '<div class="cab-panel-title">' +
-              '<span>本柜增项</span>' +
+              '<span>本柜增项 · 柜体 ' + (idx + 1) + (cab.space ? '（' + esc(cab.space) + '）' : '') + '</span>' +
               '<button type="button" class="btn small ghost" data-act="toggleAddons" data-id="' + esc(cab.id) + '">收起</button>' +
             '</div>' +
             cabAddonPanel(cab, cr) +
@@ -3550,6 +3550,7 @@ body.is-designer .summary-card h2 { font-size: 13px; }
 
       '<section class="card">' +
         '<h2>数据备份</h2>' +
+        '<div class="hint" style="margin-bottom:8px;color:#15803d">当前版本：2026-12-03-B（同空间分组 · 增项就地展开 · 报价单字号）</div>' +
         '<p class="hint">所有报价与商品价格保存在本机 data/db.json，建议定期导出备份。</p>' +
         '<div class="toolbar" style="margin-top:10px">' +
           '<button class="btn" data-act="exportBackup">导出备份文件</button>' +
